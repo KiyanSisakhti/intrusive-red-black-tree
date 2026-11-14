@@ -29,8 +29,8 @@ categories = [
 
 
 [dev-dependencies]
-bolero = "0.13.4"
-rand = "0.10.2"
+bolero = "0.13.7"
+rand = "0.10.3"
 
 
 [dev-dependencies.cargo-husky]

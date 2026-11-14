@@ -115,42 +115,46 @@
 //!
 //! // 2. Implement the `RBNode` trait for your structure.
 //! impl RBNode for VmaNode {
-//!     type Node = VmaNode;
+//!     type NodePtr = NonNull<VmaNode>;
 //!     type Key = usize;
 //!
-//!     fn set_color(mut node_ptr: NonNull<Self>, color: Color) {
+//!     fn set_color(mut node_ptr: Self::NodePtr, color: Color) {
 //!         unsafe { node_ptr.as_mut() }.color = color;
 //!     }
 //!
-//!     fn get_color(node_ptr: NonNull<Self>) -> Color {
+//!     fn get_color(node_ptr:  Self::NodePtr) -> Color {
 //!         unsafe { node_ptr.as_ref() }.color
 //!     }
 //!
-//!     fn set_parent(mut node_ptr: NonNull<Self>, parent: NonNull<Self>) {
+//!     fn set_parent(mut node_ptr: Self::NodePtr, parent:  Self::NodePtr) {
 //!         unsafe { node_ptr.as_mut() }.parent = parent;
 //!     }
 //!
-//!     fn get_parent(node_ptr: NonNull<Self>) -> NonNull<Self> {
+//!     fn get_parent(node_ptr:  Self::NodePtr) ->  Self::NodePtr {
 //!         unsafe { node_ptr.as_ref() }.parent
 //!     }
 //!
-//!     fn set_child(mut node_ptr: NonNull<Self>, dir: usize, child: NonNull<Self>) {
+//!     fn set_child(mut node_ptr:  Self::NodePtr, dir: usize, child:  Self::NodePtr) {
 //!         unsafe { node_ptr.as_mut() }.children[dir] = child;
 //!     }
 //!
-//!     fn get_child(node_ptr: NonNull<Self>, dir: usize) -> NonNull<Self> {
+//!     fn get_child(node_ptr: Self::NodePtr, dir: usize) ->  Self::NodePtr {
 //!         unsafe { node_ptr.as_ref() }.children[dir]
 //!     }
 //!
-//!     fn get_key<'a>(node_ptr: NonNull<Self>) -> &'a Self::Key {
+//!     fn get_key<'a>(node_ptr:  Self::NodePtr) -> &'a Self::Key {
 //!         unsafe { &node_ptr.as_ref().start_addr }
+//!     }
+//!     
+//!     fn dangling() -> Self::NodePtr {
+//!         NonNull::dangling()
 //!     }
 //! }
 //!
 //! // 3. Drive tree operations.
 //! fn main() {
 //!     let sentinel = VmaNode::create_sentinel();
-//!     let mut tree = RBTree::new(sentinel);
+//!     let mut tree : RBTree<VmaNode> = RBTree::new(sentinel);
 //!
 //!     // Allocate nodes
 //!     let node1 = VmaNode::new(0x1000, 0x2000, sentinel);

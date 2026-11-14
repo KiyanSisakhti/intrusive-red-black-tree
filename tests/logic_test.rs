@@ -48,35 +48,39 @@ impl MyNode {
 }
 
 impl RBNode for MyNode {
-    type Node = MyNode;
+    type NodePtr = NonNull<MyNode>;
     type Key = i32;
 
-    fn set_color(mut node_ptr: NonNull<Self>, color: Color) {
+    fn set_color(mut node_ptr: Self::NodePtr, color: Color) {
         unsafe { node_ptr.as_mut() }.color = color;
     }
 
-    fn get_color(node_ptr: NonNull<Self>) -> Color {
+    fn get_color(node_ptr: Self::NodePtr) -> Color {
         unsafe { node_ptr.as_ref() }.color
     }
 
-    fn set_parent(mut node_ptr: NonNull<Self>, parent: NonNull<Self>) {
+    fn set_parent(mut node_ptr: Self::NodePtr, parent: Self::NodePtr) {
         unsafe { node_ptr.as_mut() }.parent = parent;
     }
 
-    fn get_parent(node_ptr: NonNull<Self>) -> NonNull<Self> {
+    fn get_parent(node_ptr: Self::NodePtr) -> Self::NodePtr {
         unsafe { node_ptr.as_ref() }.parent
     }
 
-    fn set_child(mut node_ptr: NonNull<Self>, dir: usize, child: NonNull<Self>) {
+    fn set_child(mut node_ptr: Self::NodePtr, dir: usize, child: Self::NodePtr) {
         unsafe { node_ptr.as_mut() }.children[dir] = child;
     }
 
-    fn get_child(node_ptr: NonNull<Self>, dir: usize) -> NonNull<Self> {
+    fn get_child(node_ptr: Self::NodePtr, dir: usize) -> Self::NodePtr {
         unsafe { node_ptr.as_ref() }.children[dir]
     }
 
-    fn get_key<'a>(node_ptr: NonNull<Self>) -> &'a Self::Key {
+    fn get_key<'a>(node_ptr: Self::NodePtr) -> &'a Self::Key {
         unsafe { &node_ptr.as_ref().key }
+    }
+
+    fn dangling() -> Self::NodePtr {
+        NonNull::dangling()
     }
 }
 
@@ -422,34 +426,38 @@ fn test_string_key_with_borrow_str() {
     }
 
     impl RBNode for StringNode {
-        type Node = StringNode;
+        type NodePtr = NonNull<StringNode>;
         type Key = String;
 
-        fn set_color(mut node_ptr: NonNull<Self>, color: Color) {
+        fn set_color(mut node_ptr: Self::NodePtr, color: Color) {
             unsafe { node_ptr.as_mut() }.color = color;
         }
         fn get_color(node_ptr: NonNull<Self>) -> Color {
             unsafe { node_ptr.as_ref() }.color
         }
-        fn set_parent(mut node_ptr: NonNull<Self>, parent: NonNull<Self>) {
+        fn set_parent(mut node_ptr: Self::NodePtr, parent: Self::NodePtr) {
             unsafe { node_ptr.as_mut() }.parent = parent;
         }
-        fn get_parent(node_ptr: NonNull<Self>) -> NonNull<Self> {
+        fn get_parent(node_ptr: Self::NodePtr) -> Self::NodePtr {
             unsafe { node_ptr.as_ref() }.parent
         }
-        fn set_child(mut node_ptr: NonNull<Self>, dir: usize, child: NonNull<Self>) {
+        fn set_child(mut node_ptr: Self::NodePtr, dir: usize, child: Self::NodePtr) {
             unsafe { node_ptr.as_mut() }.children[dir] = child;
         }
-        fn get_child(node_ptr: NonNull<Self>, dir: usize) -> NonNull<Self> {
+        fn get_child(node_ptr: Self::NodePtr, dir: usize) -> Self::NodePtr {
             unsafe { node_ptr.as_ref() }.children[dir]
         }
-        fn get_key<'a>(node_ptr: NonNull<Self>) -> &'a Self::Key {
+        fn get_key<'a>(node_ptr: Self::NodePtr) -> &'a Self::Key {
             unsafe { &node_ptr.as_ref().key }
+        }
+
+        fn dangling() -> Self::NodePtr {
+            NonNull::dangling()
         }
     }
 
     let sentinel = StringNode::create_sentinel();
-    let mut tree = RBTree::new(sentinel);
+    let mut tree: RBTree<StringNode> = RBTree::new(sentinel);
     let node1 = StringNode::new("kernel_core", sentinel);
     let node2 = StringNode::new("allocator", sentinel);
 
@@ -556,7 +564,7 @@ fn fuzz_delete_min_ordering() {
 #[test]
 fn visual_test() {
     let sentinel = MyNode::create_sentinel();
-    let mut rb_tree = RBTree::new(sentinel);
+    let mut rb_tree: RBTree<MyNode> = RBTree::new(sentinel);
     let mut numbers: Vec<i32> = (1..=200).collect();
 
     let mut rng = rand::rng();
@@ -598,17 +606,18 @@ fn visual_test() {
     unsafe { MyNode::free(sentinel) };
 }
 
-pub fn print_tree<T: RBNode<Node = T, Key: Debug>>(tree: &RBTree<T>) {
+pub fn print_tree<T: RBNode<NodePtr = NonNull<T>, Key: Debug>>(tree: &RBTree<T>) {
     if tree.root_node() == tree.nil_node() {
         println!("<Empty Tree>");
         return;
     }
+
     print_node(tree, tree.root_node(), "", true);
 }
 
-fn print_node<T: RBNode<Node = T, Key: Debug>>(
+fn print_node<T: RBNode<NodePtr = NonNull<T>, Key: Debug>>(
     tree: &RBTree<T>,
-    node: NonNull<T::Node>,
+    node: T::NodePtr,
     prefix: &str,
     is_left: bool,
 ) {
