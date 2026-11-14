@@ -71,43 +71,45 @@ To store a structure in an `RBTree`, your type must implement the `RBNode` trait
 
 ```rust
 pub trait RBNode {
-    type Node: RBNode;
+    type NodePtr: Copy + PartialOrd + PartialEq;
     type Key: Ord + ?Sized;
 
-    fn set_color(node_ptr: NonNull<Self>, color: Color);
-    fn get_color(node_ptr: NonNull<Self>) -> Color;
+    fn dangling() -> Self::NodePtr;
 
-    fn set_parent(node_ptr: NonNull<Self>, parent: NonNull<Self>);
-    fn get_parent(node_ptr: NonNull<Self>) -> NonNull<Self>;
+    fn set_color(node_ptr: Self::NodePtr, color: Color);
+    fn get_color(node_ptr: Self::NodePtr) -> Color;
 
-    fn set_child(node_ptr: NonNull<Self>, dir: usize, child: NonNull<Self>);
-    fn get_child(node_ptr: NonNull<Self>, dir: usize) -> NonNull<Self>;
+    fn set_parent(node_ptr: Self::NodePtr, parent: Self::NodePtr);
+    fn get_parent(node_ptr: Self::NodePtr) -> Self::NodePtr;
 
-    fn get_key<'a>(node_ptr: NonNull<Self>) -> &'a Self::Key;
+    fn set_child(node_ptr: Self::NodePtr, dir: usize, child: Self::NodePtr);
+    fn get_child(node_ptr: Self::NodePtr, dir: usize) -> Self::NodePtr;
+
+    fn get_key<'a>(node_ptr: Self::NodePtr) -> &'a Self::Key;
 }
 ```
 
 ### 2. `RBTree<T>` Container
 
-`RBTree<T>` manages the root pointer, sentinel pointer (`nil`), and the cached `minimum` pointer.
+`RBTree<T>` manages the root pointer, sentinel pointer (`nil`), and the cached `minimum` pointer using the abstract `T::NodePtr` type defined in your `RBNode` implementation.
 
 #### Key Methods
 
-* `pub fn new(sentinel_node: NonNull<T>) -> Self`
+- `pub fn new(sentinel_node: T::NodePtr) -> Self`
   Constructs a new tree bound to the given sentinel `nil` node.
-* `pub fn insert(&mut self, node: NonNull<T>) -> bool`
+- `pub fn insert(&mut self, node: T::NodePtr) -> bool`
   Inserts a node into the tree. Returns `false` if an identical key already exists (zero side-effects on duplicate keys).
-* `pub fn search<Q>(&self, key: &Q) -> Option<NonNull<T>>`
+- `pub fn search<Q>(&self, key: &Q) -> Option<T::NodePtr>`
   Searches for a node matching the borrowed key in $\mathcal{O}(\log N)$ time.
-* `pub fn exist<Q>(&self, key: &Q) -> bool`
+- `pub fn exist<Q>(&self, key: &Q) -> bool`
   Returns `true` if a node matching the borrowed key exists.
-* `pub fn delete<Q>(&mut self, key: &Q) -> Option<NonNull<T>>`
+- `pub fn delete<Q>(&mut self, key: &Q) -> Option<T::NodePtr>`
   Unlinks and returns the node with the matching key in $\mathcal{O}(\log N)$ time.
-* `pub fn delete_min(&mut self) -> Option<NonNull<T>>`
+- `pub fn delete_min(&mut self) -> Option<T::NodePtr>`
   Pops and returns the leftmost node with the minimum key in $\mathcal{O}(1)$ expected / $\mathcal{O}(\log N)$ worst-case time.
-* `pub fn min_node(&self) -> NonNull<T>`
+- `pub fn min_node(&self) -> T::NodePtr`
   Returns the cached minimum pointer in $\mathcal{O}(1)$ time.
-* `pub fn iter(&self) -> RBTreeIter<T>`
+- `pub fn iter(&self) -> RBTreeIter<T>`
   Creates an in-order iterator over all nodes in ascending key order.
 
 ### 3. In-Order Iteration (`RBTreeIter`)
@@ -183,36 +185,40 @@ impl VmaRegion {
     }
 }
 
-// 2. Implement `RBNode` trait bindings.
+// 2. Implement `RBNode` trait bindings using `NonNull<Self>` as `NodePtr`.
 impl RBNode for VmaRegion {
-    type Node = VmaRegion;
+    type NodePtr = NonNull<VmaRegion>;
     type Key = usize;
 
-    fn set_color(mut node_ptr: NonNull<Self>, color: Color) {
+    fn dangling() -> Self::NodePtr {
+        NonNull::dangling()
+    }
+
+    fn set_color(mut node_ptr: Self::NodePtr, color: Color) {
         unsafe { node_ptr.as_mut().color = color };
     }
 
-    fn get_color(node_ptr: NonNull<Self>) -> Color {
+    fn get_color(node_ptr: Self::NodePtr) -> Color {
         unsafe { node_ptr.as_ref().color }
     }
 
-    fn set_parent(mut node_ptr: NonNull<Self>, parent: NonNull<Self>) {
+    fn set_parent(mut node_ptr: Self::NodePtr, parent: Self::NodePtr) {
         unsafe { node_ptr.as_mut().parent = parent };
     }
 
-    fn get_parent(node_ptr: NonNull<Self>) -> NonNull<Self> {
+    fn get_parent(node_ptr: Self::NodePtr) -> Self::NodePtr {
         unsafe { node_ptr.as_ref().parent }
     }
 
-    fn set_child(mut node_ptr: NonNull<Self>, dir: usize, child: NonNull<Self>) {
+    fn set_child(mut node_ptr: Self::NodePtr, dir: usize, child: Self::NodePtr) {
         unsafe { node_ptr.as_mut().children[dir] = child };
     }
 
-    fn get_child(node_ptr: NonNull<Self>, dir: usize) -> NonNull<Self> {
+    fn get_child(node_ptr: Self::NodePtr, dir: usize) -> Self::NodePtr {
         unsafe { node_ptr.as_ref().children[dir] }
     }
 
-    fn get_key<'a>(node_ptr: NonNull<Self>) -> &'a Self::Key {
+    fn get_key<'a>(node_ptr: Self::NodePtr) -> &'a Self::Key {
         unsafe { &node_ptr.as_ref().base_addr }
     }
 }
@@ -220,7 +226,7 @@ impl RBNode for VmaRegion {
 fn main() {
     // Setup sentinel node and tree
     let sentinel = VmaRegion::create_sentinel();
-    let mut tree = RBTree::new(sentinel);
+    let mut tree: RBTree<VmaRegion> = RBTree::new(sentinel);
 
     // Allocate test nodes
     let n20 = VmaRegion::new(20, 0x1000, sentinel);
@@ -255,7 +261,6 @@ fn main() {
     assert_eq!(tree.delete(&10), Some(n10));
     assert!(!tree.exist(&10));
 
- 
     // Clean up memory
     unsafe {
         VmaRegion::free(n20);
@@ -272,7 +277,7 @@ fn main() {
 
 ## Safety Guidelines
 
-Because intrusive data structures manipulate raw pointers (`NonNull<T>`):
+Because intrusive data structures may manipulate raw pointers (`NonNull<T>`):
 
 1. **Address Pinning:** Inserted nodes must remain at stable memory addresses. Do not move or reallocate a node while it is linked in the tree.
 2. **Explicit Unlinking:** Always delete or pop a node from the tree before dropping or freeing its underlying memory.

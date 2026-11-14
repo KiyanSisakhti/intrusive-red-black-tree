@@ -1,5 +1,5 @@
 use crate::{color::Color, rb_iter::RBTreeIter, rb_node::RBNode};
-use core::{borrow::Borrow, cmp::Ordering, ptr::NonNull};
+use core::{borrow::Borrow, cmp::Ordering};
 
 /// An intrusive Red-Black Tree backed by raw pointers (`NonNull<T>`).
 ///
@@ -7,27 +7,27 @@ use core::{borrow::Borrow, cmp::Ordering, ptr::NonNull};
 /// null-pointer checks in performance-critical paths.
 pub struct RBTree<T>
 where
-    T: RBNode<Node = T>,
+    T: RBNode,
 {
     /// Pointer to the root node of the tree, or `nil` if empty.
-    pub(crate) root: NonNull<T>,
+    pub(crate) root: T::NodePtr,
 
     /// Sentinel node representing null leaves, the tree's boundary, and empty states.
-    pub(crate) nil: NonNull<T>,
+    pub(crate) nil: T::NodePtr,
 
     /// Cached pointer to the node with the minimum key for O(1) access.
-    pub(crate) minimum: NonNull<T>,
+    pub(crate) minimum: T::NodePtr,
 }
 
 impl<T> RBTree<T>
 where
-    T: RBNode<Node = T>,
+    T: RBNode,
 {
     /// Constructs a new `RBTree` using a pre-allocated sentinel node.
     ///
     /// The sentinel node (`nil`) is initialized as a black node pointing to itself
     /// for parent and child pointers.
-    pub fn new(sentinel_node: NonNull<T>) -> RBTree<T> {
+    pub fn new(sentinel_node: T::NodePtr) -> RBTree<T> {
         T::set_color(sentinel_node, Color::BLACK);
         T::set_parent(sentinel_node, sentinel_node);
         T::set_child(sentinel_node, 0, sentinel_node);
@@ -44,7 +44,7 @@ where
     ///
     /// Returns `Some(NonNull<T>)` if found, or `None` if no matching key exists.
     #[inline]
-    pub fn search<Q>(&self, key: &Q) -> Option<NonNull<T>>
+    pub fn search<Q>(&self, key: &Q) -> Option<T::NodePtr>
     where
         Q: Ord + ?Sized,
         T::Key: Borrow<Q>,
@@ -85,9 +85,9 @@ where
     ///
     /// Using bitwise XOR (`dir ^ 1`), opposite subtrees are dynamically bound without duplicate code.
     #[inline(always)]
-    fn rotate(&mut self, x: NonNull<T>, dir: usize) {
+    fn rotate(&mut self, x: T::NodePtr, dir: usize) {
         let opp = dir ^ 1;
-        let y: NonNull<T> = T::get_child(x, opp);
+        let y: T::NodePtr = T::get_child(x, opp);
 
         // Turn y's inner child into x's outer child
         T::set_child(x, opp, T::get_child(y, dir));
@@ -97,7 +97,7 @@ where
         }
 
         // Link x's parent to y
-        let x_parent: NonNull<T> = T::get_parent(x);
+        let x_parent: T::NodePtr = T::get_parent(x);
         T::set_parent(y, x_parent);
 
         if x_parent == self.nil {
@@ -115,11 +115,11 @@ where
     /// Inserts a new node into the tree, or calls `f` with the existing node if a node
     /// with an identical key already exists.
     #[inline]
-    pub fn insert_or<F>(&mut self, node: NonNull<T>, f: F)
+    pub fn insert_or<F>(&mut self, node: T::NodePtr, f: F)
     where
-        F: FnOnce(NonNull<T>),
+        F: FnOnce(T::NodePtr),
     {
-        let mut node_y: NonNull<T> = self.nil;
+        let mut node_y = self.nil;
         let mut node_x = self.root;
 
         // Traverse down to find insertion point or existing duplicate
@@ -169,8 +169,8 @@ where
     ///
     /// Returns `true` if inserted successfully, or `false` if a node with an identical key already exists.
     #[inline]
-    pub fn insert(&mut self, node: NonNull<T>) -> bool {
-        let mut node_y: NonNull<T> = self.nil;
+    pub fn insert(&mut self, node: T::NodePtr) -> bool {
+        let mut node_y: T::NodePtr = self.nil;
         let mut node_x = self.root;
 
         // Traverse down to find the insertion point
@@ -221,7 +221,7 @@ where
     /// Handles consecutive red nodes (Red-Parent violation) using recoloring
     /// and tree rotations across 3 primary cases.
     #[inline(always)]
-    fn fix_insert(&mut self, mut z: NonNull<T>) {
+    fn fix_insert(&mut self, mut z: T::NodePtr) {
         //
         while T::get_color(T::get_parent(z)) != Color::BLACK {
             let z_parent = T::get_parent(z);
@@ -260,7 +260,7 @@ where
 
     /// Replaces the subtree rooted at node `u` with the subtree rooted at node `v`.
     #[inline(always)]
-    fn rb_transplant(&mut self, u: NonNull<T>, v: NonNull<T>) {
+    fn rb_transplant(&mut self, u: T::NodePtr, v: T::NodePtr) {
         let u_parent = T::get_parent(u);
 
         if u_parent == self.nil {
@@ -274,13 +274,13 @@ where
     }
 
     #[inline]
-    pub fn delete_node(&mut self, z: NonNull<T>) -> bool {
+    pub fn delete_node(&mut self, z: T::NodePtr) -> bool {
         //
         if z == self.nil {
             return false;
         }
 
-        let x: NonNull<T>;
+        let x: T::NodePtr;
         let mut y = z;
         let mut y_org_col = T::get_color(y);
 
@@ -335,9 +335,9 @@ where
             }
         }
 
-        T::set_parent(z, NonNull::dangling());
-        T::set_child(z, 0, NonNull::dangling());
-        T::set_child(z, 1, NonNull::dangling());
+        T::set_parent(z, T::dangling());
+        T::set_child(z, 0, T::dangling());
+        T::set_child(z, 1, T::dangling());
 
         true
     }
@@ -346,7 +346,7 @@ where
     ///
     /// Returns `Some(NonNull<T>)` containing the unlinked node if found, or `None` if missing.
     #[inline]
-    pub fn delete<Q>(&mut self, key: &Q) -> Option<NonNull<T>>
+    pub fn delete<Q>(&mut self, key: &Q) -> Option<T::NodePtr>
     where
         Q: Ord + ?Sized,
         T::Key: Borrow<Q>,
@@ -358,7 +358,7 @@ where
 
     /// Removes and returns the minimum node from the tree in O(1) expected time.
     #[inline]
-    pub fn delete_min(&mut self) -> Option<NonNull<T>> {
+    pub fn delete_min(&mut self) -> Option<T::NodePtr> {
         let z = self.minimum;
         if z == self.nil {
             return None;
@@ -387,17 +387,17 @@ where
             self.delete_fix(z_right);
         }
 
-        T::set_parent(z, NonNull::dangling());
-        T::set_child(z, 0, NonNull::dangling());
-        T::set_child(z, 1, NonNull::dangling());
+        T::set_parent(z, T::dangling());
+        T::set_child(z, 0, T::dangling());
+        T::set_child(z, 1, T::dangling());
 
         Some(z)
     }
 
     /// Restores Red-Black invariants after node deletion causes a "double-black" node condition.
     #[inline(always)]
-    fn delete_fix(&mut self, mut x: NonNull<T>) {
-        let mut s: NonNull<T>;
+    fn delete_fix(&mut self, mut x: T::NodePtr) {
+        let mut s: T::NodePtr;
 
         while x != self.root && T::get_color(x) == Color::BLACK {
             let mut x_parent = T::get_parent(x);
@@ -447,7 +447,7 @@ where
 
     /// Finds the node with the minimum key in the subtree rooted at `node`.
     #[inline(always)]
-    fn minimum(&self, mut node: NonNull<T>) -> NonNull<T> {
+    fn minimum(&self, mut node: T::NodePtr) -> T::NodePtr {
         while let inner = T::get_child(node, 0)
             && inner != self.nil
         {
@@ -458,7 +458,7 @@ where
 
     /// Returns the in-order successor of the given node, or `None` if `node` is the maximum.
     #[inline]
-    pub fn next_node(&self, node: NonNull<T>) -> Option<NonNull<T>> {
+    pub fn next_node(&self, node: T::NodePtr) -> Option<T::NodePtr> {
         if node == self.nil {
             return None;
         }
@@ -501,17 +501,17 @@ where
     }
 
     /// Returns the sentinel `nil` node pointer.
-    pub fn nil_node(&self) -> NonNull<T> {
+    pub fn nil_node(&self) -> T::NodePtr {
         self.nil
     }
 
     /// Returns the root node pointer.
-    pub fn root_node(&self) -> NonNull<T> {
+    pub fn root_node(&self) -> T::NodePtr {
         self.root
     }
 
     /// Returns the cached minimum node pointer.
-    pub fn min_node(&self) -> NonNull<T> {
+    pub fn min_node(&self) -> T::NodePtr {
         self.minimum
     }
 }

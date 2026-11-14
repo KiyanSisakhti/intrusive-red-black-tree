@@ -1,5 +1,4 @@
 use crate::{rb_node::RBNode, rb_tree::RBTree};
-use core::ptr::NonNull;
 
 /// An in-order iterator over the nodes of an [`RBTree`].
 ///
@@ -10,19 +9,19 @@ use core::ptr::NonNull;
 /// * `'a`: Lifetime bound by the immutable reference to the backing [`RBTree`].
 pub struct RBTreeIter<'a, T>
 where
-    T: RBNode<Node = T>,
+    T: RBNode,
 {
     /// Immutable reference to the backing tree structure.
     pub(crate) tree: &'a RBTree<T>,
     /// Pointer to the current node in the traversal sequence, or `None` if exhausted.
-    pub(crate) curr: Option<NonNull<T::Node>>,
+    pub(crate) curr: Option<T::NodePtr>,
 }
 
-impl<'a, T: RBNode> Iterator for RBTreeIter<'a, T>
+impl<'a, T> Iterator for RBTreeIter<'a, T>
 where
-    T: RBNode<Node = T>,
+    T: RBNode,
 {
-    type Item = NonNull<T>;
+    type Item = T::NodePtr;
 
     /// Advances the iterator and returns the pointer to the next node in ascending key order.
     ///
