@@ -8,7 +8,7 @@ pub trait RBNode {
     type NodePtr: Copy + PartialOrd + PartialEq;
 
     /// The key type used for ordering nodes within the tree.
-    type Key: Ord;
+    type Key: Ord + ?Sized;
 
     /// Returns a dangling or sentinel pointer representing "null" or empty.
     fn dangling() -> Self::NodePtr;
